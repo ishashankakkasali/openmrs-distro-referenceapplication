@@ -10,13 +10,14 @@
 # CATHLAB_PASSWORD is needed only when the user is created; it is never stored here. Run after
 # scripts/pci-referral-o3-setup.sh, which creates the cardiac centre locations.
 #
-# 1. The cardiac centres (SZMCH, NICVD) tagged "Login Location" and "Visit Location".
+# 1. The cardiac centres (SZMCH, NICVD) tagged "Login Location" and "Visit Location", and the UHC (Upazila Health
+#    Complex, where the medical officer raises the referral) created as a login and visit location of its own.
 # 2. User "cathlab" (Cath Lab, Organizational: Doctor, a provider), with no default login location, so O3 asks where
 #    the user is logging in (pick the cardiac centre).
-# 3. Only with TRIM_DEMO_LOGIN_SITES=1: the reference application's placeholder locations "Site 1" … "Site 50" are no
-#    longer offered at login (their "Login Location" tag is removed; the locations stay). O3's location picker lists
-#    login locations in the order they were created and cannot sort them, so without this the cardiac centres come
-#    after the 50 sites. The frontend config shows 10 locations (@openmrs/esm-login-app chooseLocation.numberToShow).
+# 3. Only with TRIM_DEMO_LOGIN_SITES=1: the reference application's placeholder locations "Site 1" … "Site 50" and
+#    "Ward 1" … "Ward 3" are no longer offered at login (their "Login Location" tag is removed; the locations stay, the
+#    wards still for admission and transfer). O3's location picker lists login locations in the order they were
+#    created and cannot sort them, so without this the cardiac centres and the UHC come after the 50 sites. The frontend config shows 10 locations (@openmrs/esm-login-app chooseLocation.numberToShow).
 set -euo pipefail
 
 URL=${OPENMRS_URL:-http://localhost:9096/openmrs}
@@ -25,6 +26,8 @@ API="$URL/ws/rest/v1"
 
 CENTRE_SZMCH=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e0e
 CENTRE_NICVD=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e0f
+UHC=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1a
+UHC_NAME="Upazila Health Complex (UHC)"
 USERNAME=cathlab
 ROLE="Organizational: Doctor"
 
@@ -42,7 +45,12 @@ tag_uuid() { get "locationtag?q=$(python3 -c 'import sys,urllib.parse;print(urll
   | python3 -c "import json,sys; r=[t['uuid'] for t in json.load(sys.stdin)['results'] if t['display']==sys.argv[1]]; print(r[0] if r else '')" "$1"; }
 LOGIN_TAG=$(tag_uuid "Login Location"); VISIT_TAG=$(tag_uuid "Visit Location")
 [ -n "$LOGIN_TAG" ] && [ -n "$VISIT_TAG" ] || { echo "Location tags Login Location / Visit Location not found." >&2; exit 1; }
-for c in "$CENTRE_SZMCH" "$CENTRE_NICVD"; do
+if ! exists "location/$UHC"; then
+  post location "{\"uuid\":\"$UHC\",\"name\":\"$UHC_NAME\",\"description\":\"Upazila Health Complex: the medical officer's clinic that raises referrals\",\"tags\":[\"$LOGIN_TAG\",\"$VISIT_TAG\"]}" >/dev/null
+  exists "location/$UHC" || { echo "FAILED   location $UHC_NAME" >&2; exit 1; }
+  echo "CREATED  location $UHC_NAME"
+fi
+for c in "$CENTRE_SZMCH" "$CENTRE_NICVD" "$UHC"; do
   current=$(get "location/$c?v=custom:(display,tags:(uuid))")
   name=$(echo "$current" | json "d['display']")
   have=$(echo "$current" | json "' '.join(t['uuid'] for t in d['tags'])")
@@ -96,7 +104,7 @@ for line in sys.stdin:
     if not line.strip():
         continue
     for l in json.loads(line).get('results', []):
-        if re.fullmatch(r'Site \d+', l['display']):
+        if re.fullmatch(r'(Site|Ward) \d+', l['display']):
             print(l['uuid'] + '\t' + l['display'] + '\t' + json.dumps([t['uuid'] for t in l['tags'] if t['uuid'] != tag]))
 " "$LOGIN_TAG" | while IFS=$'\t' read -r uuid name tags; do
       post "location/$uuid" "{\"tags\":$tags}" >/dev/null
