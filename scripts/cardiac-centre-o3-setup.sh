@@ -12,6 +12,11 @@
 #
 # 1. The cardiac centres (SZMCH, NICVD) tagged "Login Location" and "Visit Location", and the UHC (Upazila Health
 #    Complex, where the medical officer raises the referral) created as a login and visit location of its own.
+# 1b. The acknowledgement, recorded so CCE sees it: encounter type "Referral Acknowledgement" and the Text concept
+#    "Referral acknowledged" (who, where, when). The ESM saves one such encounter, with the observation linked to the
+#    referral order, when the cardiac centre acknowledges a referral (Acknowledge, or Admit patient). Setting the
+#    order's fulfiller status alone does not reach CCE: the fulfillerdetails call leaves the order's audit fields as
+#    they are, so the emitter never sees the change.
 # 2. User "cathlab" (Cath Lab, Organizational: Doctor, a provider), with no default login location, so O3 asks where
 #    the user is logging in (pick the cardiac centre).
 # 3. Only with TRIM_DEMO_LOGIN_SITES=1: the reference application's placeholder locations "Site 1" … "Site 50" and
@@ -28,6 +33,10 @@ CENTRE_SZMCH=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e0e
 CENTRE_NICVD=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e0f
 UHC=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1a
 UHC_NAME="Upazila Health Complex (UHC)"
+ACK_CONCEPT=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1b
+ACK_ENCOUNTER_TYPE=5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1c
+CLASS_MISC=8d492774-c2cc-11de-8d13-0010c6dffd0f
+DATATYPE_TEXT=8d4a4ab4-c2cc-11de-8d13-0010c6dffd0f
 USERNAME=cathlab
 ROLE="Organizational: Doctor"
 
@@ -59,6 +68,16 @@ for c in "$CENTRE_SZMCH" "$CENTRE_NICVD" "$UHC"; do
   post "location/$c" "{\"tags\":$tags}" >/dev/null
   echo "UPDATED  location $name: + Login Location, Visit Location"
 done
+
+# 1b. The acknowledgement's metadata
+if exists "encountertype/$ACK_ENCOUNTER_TYPE"; then echo "OK       encounter type Referral Acknowledgement"; else
+  post encountertype "{\"uuid\":\"$ACK_ENCOUNTER_TYPE\",\"name\":\"Referral Acknowledgement\",\"description\":\"The receiving facility acknowledges a referral it was sent\"}" >/dev/null
+  exists "encountertype/$ACK_ENCOUNTER_TYPE" && echo "CREATED  encounter type Referral Acknowledgement" || { echo "FAILED   encounter type Referral Acknowledgement" >&2; exit 1; }
+fi
+if exists "concept/$ACK_CONCEPT"; then echo "OK       concept Referral acknowledged"; else
+  post concept "{\"uuid\":\"$ACK_CONCEPT\",\"names\":[{\"name\":\"Referral acknowledged\",\"locale\":\"en\",\"conceptNameType\":\"FULLY_SPECIFIED\",\"localePreferred\":true}],\"descriptions\":[{\"description\":\"The receiving facility acknowledged the referral (where, when, by whom); recorded on the referral order\",\"locale\":\"en\"}],\"conceptClass\":\"$CLASS_MISC\",\"datatype\":\"$DATATYPE_TEXT\"}" >/dev/null
+  exists "concept/$ACK_CONCEPT" && echo "CREATED  concept Referral acknowledged" || { echo "FAILED   concept Referral acknowledged" >&2; exit 1; }
+fi
 
 # 2. The cath lab user
 ROLE_UUID=$(get "role?v=custom:(uuid,display)&limit=100" | python3 -c "import json,sys; r=[x['uuid'] for x in json.load(sys.stdin)['results'] if x['display']==sys.argv[1]]; print(r[0] if r else '')" "$ROLE")

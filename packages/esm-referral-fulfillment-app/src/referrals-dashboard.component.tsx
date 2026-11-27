@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DataTable,
@@ -306,6 +306,21 @@ const ReferralsDashboard: React.FC<DashboardProps> = (props) => {
     [config, loadOrders, patientUuid],
   );
 
+  // The acknowledgement is also saved as an encounter, so CCE sees it (see acknowledgeReferralOrder)
+  const ackRecord = useMemo(
+    () =>
+      patientUuid
+        ? {
+            patientUuid,
+            encounterTypeUuid: config.imaging.pciReferral.acknowledgementEncounterTypeUuid,
+            conceptUuid: config.imaging.pciReferral.acknowledgementConceptUuid,
+            encounterRoleUuid: config.clinicianEncounterRoleUuid,
+            locationUuid: sessionLocationUuid,
+          }
+        : undefined,
+    [patientUuid, config, sessionLocationUuid],
+  );
+
   const handleAcknowledge = useCallback(
     async (order: ReferralOrder) => {
       setBusy(order.uuid);
@@ -313,11 +328,12 @@ const ReferralsDashboard: React.FC<DashboardProps> = (props) => {
       await acknowledgeReferralOrder({
         orderUuid: order.uuid,
         comment: t('acknowledgedAtComment', 'Acknowledged at {{centre}}, {{at}}', { centre: sessionLocationName, at }),
+        record: ackRecord,
       });
       setBusy(null);
       await loadOrders();
     },
-    [sessionLocationName, loadOrders, t],
+    [sessionLocationName, loadOrders, t, ackRecord],
   );
 
   // The patient arrives at the cardiac centre: the UHC visit ends and a visit starts here, so the PCI centre's
@@ -333,6 +349,7 @@ const ReferralsDashboard: React.FC<DashboardProps> = (props) => {
           await acknowledgeReferralOrder({
             orderUuid: order.uuid,
             comment: t('acknowledgedAtComment', 'Acknowledged at {{centre}}, {{at}}', { centre: sessionLocationName, at }),
+            record: ackRecord,
           });
         }
         const visitUuid = await moveVisitHere(
@@ -376,7 +393,7 @@ const ReferralsDashboard: React.FC<DashboardProps> = (props) => {
         setBusy(null);
       }
     },
-    [patientUuid, sessionLocationUuid, sessionLocationName, activeVisit, config.imaging.pciReferral.visitTypeUuid, mutateVisit, refreshChartVisit, fhirPatient, loadOrders, t],
+    [patientUuid, sessionLocationUuid, sessionLocationName, activeVisit, config.imaging.pciReferral.visitTypeUuid, mutateVisit, refreshChartVisit, fhirPatient, loadOrders, t, ackRecord],
   );
 
   const handleStartVisit = useCallback(() => {

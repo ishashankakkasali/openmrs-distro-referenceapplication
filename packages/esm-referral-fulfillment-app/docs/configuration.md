@@ -38,6 +38,8 @@ exposed under the module name `@openmrs/esm-referral-fulfillment-app`.
 | `imaging.pciReferral.conceptUuid` | ConceptUuid | `5a7d2c3e-…7e0a` | *Referral for primary PCI*: the concept of the Referral order raised by "Yes, refer for primary PCI" (a referral out: Referral Out encounter with the centre as destination). |
 | `imaging.pciReferral.responseFormUuid` | UUID | `5a7d2c3e-…7e10` | *PCI Referral Response* form, opened by "Record referral response" on a PCI referral. It saves a Referral Response encounter, so saving it closes the referral. |
 | `imaging.pciReferral.stentProcedureConceptUuid` | ConceptUuid | `5a7d2c3e-…7e0b` | The form's *Stent procedure* answer, shown on the answered referral. |
+| `imaging.pciReferral.acknowledgementEncounterTypeUuid` | UUID | `5a7d2c3e-…7e1c` | *Referral Acknowledgement* encounter type, saved when a referral is acknowledged (*Acknowledge* or *Admit patient*). |
+| `imaging.pciReferral.acknowledgementConceptUuid` | ConceptUuid | `5a7d2c3e-…7e1b` | *Referral acknowledged* (Text): the observation in that encounter, linked to the order, valued with the fulfiller comment. CCE's "PCI referral acknowledged" step is triggered by this concept. |
 | `imaging.giveNow` | String[] | Aspirin 300 mg, chewed, … | *Give now, tick as given* items. |
 
 ## TypeScript Type
@@ -91,6 +93,7 @@ docker compose restart frontend
 | `referralOutEncounterTypeUuid`, `clinicianEncounterRoleUuid` | `create-referral-out.ts` | Encounter created in the active visit for a referral out. |
 | `referralOutOrderablesConceptSetUuid` | `new-referral-out-modal.component.tsx` | Options of the *Referred for* dropdown. |
 | `careSettingUuid` | `create-referral-out.ts` | `careSetting` of the referral out order. |
+| `imaging.pciReferral.acknowledgement*Uuid`, `clinicianEncounterRoleUuid` | `close-referral-order.ts` (`acknowledgeReferralOrder`), called from `referrals-dashboard.component.tsx` and `referrals-home.component.tsx` | The acknowledgement encounter and its observation. |
 
 ## Validating Active Configuration
 

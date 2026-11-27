@@ -178,6 +178,14 @@ const ReferralsHome: React.FC = () => {
     await acknowledgeReferralOrder({
       orderUuid: r.uuid,
       comment: t('acknowledgedAtComment', 'Acknowledged at {{centre}}, {{at}}', { centre: hereName, at }),
+      // Also saved as an encounter, so CCE sees it (see acknowledgeReferralOrder)
+      record: {
+        patientUuid: r.patient.uuid,
+        encounterTypeUuid: config.imaging.pciReferral.acknowledgementEncounterTypeUuid,
+        conceptUuid: config.imaging.pciReferral.acknowledgementConceptUuid,
+        encounterRoleUuid: config.clinicianEncounterRoleUuid,
+        locationUuid: here,
+      },
     });
     setBusy(null);
     await load();

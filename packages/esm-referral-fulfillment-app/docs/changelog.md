@@ -3,9 +3,18 @@
 All notable behavior changes to `@openmrs/esm-referral-fulfillment-app`.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased] — 2026-11-23
+## [Unreleased] — 2026-11-27
 
 ### Added
+
+- **Acknowledgement recorded as an encounter**: *Acknowledge* (and *Admit patient*, which acknowledges first) on a
+  referral the cardiac centre was sent now also saves a **Referral Acknowledgement** encounter at the session location,
+  by the logged-in provider, with a *Referral acknowledged* text observation (the fulfiller comment) linked to the
+  order. A fulfillerdetails change is not published as FHIR, so CCE could not see the acknowledgement before; the
+  observation now completes CCE's "PCI referral acknowledged" step (its time limit and the deviation and alerts when it
+  is late are CCE's). The encounter is in no visit, since *Admit patient* ends the visit. If saving it fails the
+  referral is still acknowledged and a warning is shown. Config: `imaging.pciReferral.acknowledgementEncounterTypeUuid`,
+  `imaging.pciReferral.acknowledgementConceptUuid`; metadata: `scripts/cardiac-centre-o3-setup.sh`.
 
 - **Referral for primary PCI**: in Imaging results, "Yes, refer for primary PCI" now raises a real referral out to the
   chosen cardiac centre (Referral order "Referral for primary PCI", STAT, in a Referral Out encounter whose destination
@@ -72,7 +81,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - *Send to cardiologist* and *Yes, refer for primary PCI* only record the choice on the page; nothing is sent. Until Complete
   review the choices are kept in sessionStorage per order (lost if the browser session ends); the saved review keeps
   the outcome.
-- The referral-acknowledgement SLA alert (4 hours, 1 minute for the demo) belongs to the CCE protocol and events.
+- The referral-acknowledgement SLA alert belongs to the CCE protocol (step "PCI referral acknowledged"), fed by the
+  *Referral acknowledged* observation above.
 
 ## 2026-10-23
 

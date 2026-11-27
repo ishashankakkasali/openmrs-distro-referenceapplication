@@ -324,6 +324,20 @@ export const configSchema = {
         _description: 'The response form\'s "Stent procedure" question, shown on the answered referral.',
         _default: '5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e0b',
       },
+      acknowledgementEncounterTypeUuid: {
+        _type: Type.UUID,
+        _description:
+          'Acknowledging a referral (Acknowledge, or Admit patient) also saves an encounter of this type, with the ' +
+          '"Referral acknowledged" observation linked to the referral order, so CCE sees the acknowledgement (the ' +
+          'order\'s fulfiller status alone does not reach it). Empty: only the fulfiller status is set. Metadata: ' +
+          'scripts/cardiac-centre-o3-setup.sh.',
+        _default: '5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1c',
+      },
+      acknowledgementConceptUuid: {
+        _type: Type.ConceptUuid,
+        _description: 'Text concept of that observation ("Referral acknowledged": where, when and by whom).',
+        _default: '5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1b',
+      },
     },
     pciLimitMinutes: {
       _type: Type.Number,
@@ -407,7 +421,7 @@ export interface ImagingConfig {
   aiRead: { enabled: boolean; conceptUuid: string };
   cardiologist: { name: string; facility: string; replyDueMinutes: number };
   pciReferral: { conceptUuid: string; responseFormUuid: string; stentProcedureConceptUuid: string; visitTypeUuid: string;
-    acknowledgeMinutes: number;
+    acknowledgeMinutes: number; acknowledgementEncounterTypeUuid: string; acknowledgementConceptUuid: string;
   };
   pciLimitMinutes: number;
   cardiacCentresNote: string;

@@ -61,6 +61,7 @@ Content-Type: application/json
 
 - [`closeReferralOrder()`](../src/close-referral-order.ts) — `fulfillerStatus: "COMPLETED"`
 - [`declineReferralOrder()`](../src/close-referral-order.ts) — `fulfillerStatus: "DECLINED"`
+- [`acknowledgeReferralOrder()`](../src/close-referral-order.ts) — `fulfillerStatus: "RECEIVED"`, then §2a
 
 **`fulfillerStatus` enum** (verified against OpenMRS core):
 
@@ -82,6 +83,35 @@ Content-Type: application/json
 - A subsequent POST overwrites both fields — there is no append.
 - Returns `200 OK` with the updated order representation on success;
   `400` if the order is voided/discontinued; `404` for unknown UUIDs.
+
+## 2a. Record the acknowledgement (encounter)
+
+A fulfillerdetails change is not published as FHIR, so after `RECEIVED` is set,
+[`acknowledgeReferralOrder()`](../src/close-referral-order.ts) also saves the acknowledgement as an encounter. Its
+observation is emitted as a FHIR Observation and completes CCE's "PCI referral acknowledged" step.
+
+```
+POST /ws/rest/v1/encounter
+Content-Type: application/json
+```
+
+```json
+{
+  "patient": "<patient uuid>",
+  "encounterType": "<imaging.pciReferral.acknowledgementEncounterTypeUuid>",
+  "encounterDatetime": "2026-11-27T09:30:00.000+0000",
+  "location": "<session location uuid>",
+  "encounterProviders": [{ "provider": "<session.currentProvider uuid>", "encounterRole": "<clinicianEncounterRoleUuid>" }],
+  "obs": [{
+    "concept": "<imaging.pciReferral.acknowledgementConceptUuid>",
+    "value": "Acknowledged at the cardiac centre | by: Cath Lab",
+    "order": "<orderUuid>"
+  }]
+}
+```
+
+- No `visit`: *Admit patient* acknowledges and then ends the visit.
+- On failure the referral stays acknowledged (`RECEIVED`) and a warning snackbar is shown.
 
 ## 3. Launch the Referral Response form workspace
 

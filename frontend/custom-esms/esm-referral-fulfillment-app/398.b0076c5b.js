@@ -1321,6 +1321,16 @@ const configSchema = {
                 _type: esm_framework_singleton_.Type.ConceptUuid,
                 _description: 'The response form\'s "Stent procedure" question, shown on the answered referral.',
                 _default: '5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e0b'
+            },
+            acknowledgementEncounterTypeUuid: {
+                _type: esm_framework_singleton_.Type.UUID,
+                _description: 'Acknowledging a referral (Acknowledge, or Admit patient) also saves an encounter of this type, with the ' + '"Referral acknowledged" observation linked to the referral order, so CCE sees the acknowledgement (the ' + 'order\'s fulfiller status alone does not reach it). Empty: only the fulfiller status is set. Metadata: ' + 'scripts/cardiac-centre-o3-setup.sh.',
+                _default: '5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1c'
+            },
+            acknowledgementConceptUuid: {
+                _type: esm_framework_singleton_.Type.ConceptUuid,
+                _description: 'Text concept of that observation ("Referral acknowledged": where, when and by whom).',
+                _default: '5a7d2c3e-1f4b-4c8a-9e6d-2b1f0c9a7e1b'
             }
         },
         pciLimitMinutes: {
@@ -1497,7 +1507,11 @@ function currentUserDisplay() {
 /**
  * The receiving facility acknowledges a referral it was sent (e.g. the cardiac centre, a PCI referral): fulfillerStatus
  * RECEIVED, with who acknowledged it, encoded like the other fulfiller comments ("<comment> | by: <name>").
- */ async function acknowledgeReferralOrder({ orderUuid, comment }) {
+ *
+ * The fulfillerdetails call leaves the order's audit fields as they are, so the emitter never sees it. With `record`,
+ * the acknowledgement is also saved as an encounter whose observation ("Referral acknowledged", linked to the order)
+ * the emitter sends to CCE.
+ */ async function acknowledgeReferralOrder({ orderUuid, comment, record }) {
     const fulfiller = currentUserDisplay();
     const fulfillerComment = fulfiller ? `${comment}${FULFILLER_TAG}${fulfiller}` : comment;
     try {
@@ -1511,6 +1525,9 @@ function currentUserDisplay() {
                 fulfillerComment
             }
         });
+        if (record?.encounterTypeUuid && record.conceptUuid) {
+            await recordAcknowledgement(orderUuid, fulfillerComment, record);
+        }
         (0,esm_framework_singleton_.showSnackbar)({
             kind: 'success',
             title: 'Referral acknowledged',
@@ -1526,6 +1543,46 @@ function currentUserDisplay() {
             subtitle: err instanceof Error ? err.message : 'Unknown error'
         });
         return false;
+    }
+}
+async function recordAcknowledgement(orderUuid, text, record) {
+    const session = (0,esm_framework_singleton_.getSessionStore)().getState()?.session;
+    const providerUuid = session?.currentProvider?.uuid;
+    const body = {
+        patient: record.patientUuid,
+        encounterType: record.encounterTypeUuid,
+        encounterDatetime: new Date().toISOString(),
+        obs: [
+            {
+                concept: record.conceptUuid,
+                value: text,
+                order: orderUuid
+            }
+        ]
+    };
+    if (record.locationUuid) body.location = record.locationUuid;
+    if (providerUuid) body.encounterProviders = [
+        {
+            provider: providerUuid,
+            encounterRole: record.encounterRoleUuid
+        }
+    ];
+    try {
+        await (0,esm_framework_singleton_.openmrsFetch)('/ws/rest/v1/encounter', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body
+        });
+    } catch (err) {
+        // The referral is acknowledged either way; only CCE's record of it is missing
+        console.error('Failed to record the acknowledgement for CCE', err);
+        (0,esm_framework_singleton_.showSnackbar)({
+            kind: 'warning',
+            title: 'Acknowledgement not recorded for care coordination',
+            subtitle: err instanceof Error ? err.message : 'Unknown error'
+        });
     }
 }
 /**
@@ -3464,6 +3521,18 @@ const ReferralsDashboard = (props)=>{
         loadOrders,
         patientUuid
     ]);
+    // The acknowledgement is also saved as an encounter, so CCE sees it (see acknowledgeReferralOrder)
+    const ackRecord = (0,consume_shared_module_default_react_singleton_.useMemo)(()=>patientUuid ? {
+            patientUuid,
+            encounterTypeUuid: config.imaging.pciReferral.acknowledgementEncounterTypeUuid,
+            conceptUuid: config.imaging.pciReferral.acknowledgementConceptUuid,
+            encounterRoleUuid: config.clinicianEncounterRoleUuid,
+            locationUuid: sessionLocationUuid
+        } : undefined, [
+        patientUuid,
+        config,
+        sessionLocationUuid
+    ]);
     const handleAcknowledge = (0,consume_shared_module_default_react_singleton_.useCallback)(async (order)=>{
         setBusy(order.uuid);
         const at = new Date().toLocaleString([], {
@@ -3477,14 +3546,16 @@ const ReferralsDashboard = (props)=>{
             comment: t('acknowledgedAtComment', 'Acknowledged at {{centre}}, {{at}}', {
                 centre: sessionLocationName,
                 at
-            })
+            }),
+            record: ackRecord
         });
         setBusy(null);
         await loadOrders();
     }, [
         sessionLocationName,
         loadOrders,
-        t
+        t,
+        ackRecord
     ]);
     // The patient arrives at the cardiac centre: the UHC visit ends and a visit starts here, so the PCI centre's
     // response is recorded in the centre's own visit.
@@ -3505,7 +3576,8 @@ const ReferralsDashboard = (props)=>{
                     comment: t('acknowledgedAtComment', 'Acknowledged at {{centre}}, {{at}}', {
                         centre: sessionLocationName,
                         at
-                    })
+                    }),
+                    record: ackRecord
                 });
             }
             const visitUuid = await moveVisitHere(patientUuid, activeVisit, sessionLocationUuid, config.imaging.pciReferral.visitTypeUuid);
@@ -3559,7 +3631,8 @@ const ReferralsDashboard = (props)=>{
         refreshChartVisit,
         fhirPatient,
         loadOrders,
-        t
+        t,
+        ackRecord
     ]);
     const handleStartVisit = (0,consume_shared_module_default_react_singleton_.useCallback)(()=>{
         launchWorkspace2('start-visit-workspace-form', {
@@ -6605,7 +6678,15 @@ const ReferralsHome = ()=>{
             comment: t('acknowledgedAtComment', 'Acknowledged at {{centre}}, {{at}}', {
                 centre: hereName,
                 at
-            })
+            }),
+            // Also saved as an encounter, so CCE sees it (see acknowledgeReferralOrder)
+            record: {
+                patientUuid: r.patient.uuid,
+                encounterTypeUuid: config.imaging.pciReferral.acknowledgementEncounterTypeUuid,
+                conceptUuid: config.imaging.pciReferral.acknowledgementConceptUuid,
+                encounterRoleUuid: config.clinicianEncounterRoleUuid,
+                locationUuid: here
+            }
         });
         setBusy(null);
         await load();

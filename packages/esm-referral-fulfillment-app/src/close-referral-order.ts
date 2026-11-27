@@ -113,11 +113,30 @@ export async function declineReferralOrder({ orderUuid, comment }: CloseArgs): P
   }
 }
 
+/** Where an acknowledgement is recorded as an encounter, so CCE sees it. */
+export interface AcknowledgementRecord {
+  patientUuid: string;
+  encounterTypeUuid: string;
+  conceptUuid: string;
+  encounterRoleUuid: string;
+  /** Where it was acknowledged (the session location). The encounter is in no visit: Admit ends the referring
+   * facility's visit right after, and an encounter in it could then fall after its end. */
+  locationUuid?: string;
+}
+
 /**
  * The receiving facility acknowledges a referral it was sent (e.g. the cardiac centre, a PCI referral): fulfillerStatus
  * RECEIVED, with who acknowledged it, encoded like the other fulfiller comments ("<comment> | by: <name>").
+ *
+ * The fulfillerdetails call leaves the order's audit fields as they are, so the emitter never sees it. With `record`,
+ * the acknowledgement is also saved as an encounter whose observation ("Referral acknowledged", linked to the order)
+ * the emitter sends to CCE.
  */
-export async function acknowledgeReferralOrder({ orderUuid, comment }: CloseArgs): Promise<boolean> {
+export async function acknowledgeReferralOrder({
+  orderUuid,
+  comment,
+  record,
+}: CloseArgs & { record?: AcknowledgementRecord }): Promise<boolean> {
   const fulfiller = currentUserDisplay();
   const fulfillerComment = fulfiller ? `${comment}${FULFILLER_TAG}${fulfiller}` : comment;
   try {
@@ -126,6 +145,9 @@ export async function acknowledgeReferralOrder({ orderUuid, comment }: CloseArgs
       headers: { 'Content-Type': 'application/json' },
       body: { fulfillerStatus: 'RECEIVED', fulfillerComment },
     });
+    if (record?.encounterTypeUuid && record.conceptUuid) {
+      await recordAcknowledgement(orderUuid, fulfillerComment, record);
+    }
     showSnackbar({ kind: 'success', title: 'Referral acknowledged', subtitle: comment, isLowContrast: true });
     return true;
   } catch (err) {
@@ -136,6 +158,34 @@ export async function acknowledgeReferralOrder({ orderUuid, comment }: CloseArgs
       subtitle: err instanceof Error ? err.message : 'Unknown error',
     });
     return false;
+  }
+}
+
+async function recordAcknowledgement(orderUuid: string, text: string, record: AcknowledgementRecord): Promise<void> {
+  const session: any = getSessionStore().getState()?.session;
+  const providerUuid: string | undefined = session?.currentProvider?.uuid;
+  const body: Record<string, unknown> = {
+    patient: record.patientUuid,
+    encounterType: record.encounterTypeUuid,
+    encounterDatetime: new Date().toISOString(),
+    obs: [{ concept: record.conceptUuid, value: text, order: orderUuid }],
+  };
+  if (record.locationUuid) body.location = record.locationUuid;
+  if (providerUuid) body.encounterProviders = [{ provider: providerUuid, encounterRole: record.encounterRoleUuid }];
+  try {
+    await openmrsFetch('/ws/rest/v1/encounter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+  } catch (err) {
+    // The referral is acknowledged either way; only CCE's record of it is missing
+    console.error('Failed to record the acknowledgement for CCE', err);
+    showSnackbar({
+      kind: 'warning',
+      title: 'Acknowledgement not recorded for care coordination',
+      subtitle: err instanceof Error ? err.message : 'Unknown error',
+    });
   }
 }
 
