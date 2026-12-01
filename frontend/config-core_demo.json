@@ -4,31 +4,25 @@
     "showUpcomingAppointments": true,
     "extensionSlots": {
       "action-menu-patient-chart-items-slot": {
-        "order": ["order-basket-action-menu"]
+        "order": [
+          "order-basket-action-menu"
+        ]
       }
     }
   },
   "@openmrs/esm-ward-app": {
     "extensionSlots": {
       "action-menu-ward-patient-items-slot": {
-        "add": ["order-basket-action-menu"]
+        "add": [
+          "order-basket-action-menu"
+        ]
       }
     }
   },
   "@openmrs/esm-styleguide": {
     "Brand color #1": "#005d5d"
   },
-  "@openmrs/esm-primary-navigation-app": {
-    "logo": {
-      "src": "/openmrs/spa/custom-esms/branding/epic-logo.svg",
-      "alt": "Epic"
-    }
-  },
   "@openmrs/esm-login-app": {
-    "logo": {
-      "src": "/openmrs/spa/custom-esms/branding/epic-logo-color.svg",
-      "alt": "Epic"
-    },
     "chooseLocation": {
       "numberToShow": 10
     }
